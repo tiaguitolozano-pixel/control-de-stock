@@ -23,6 +23,7 @@
         <a href="{{ url_for('stock.productos') }}" class="{{ 'activo' if seccion.startswith('stock.producto') }}">Productos</a>
         <a href="{{ url_for('stock.empresas') }}" class="{{ 'activo' if seccion.startswith('stock.empresa') }}">Empresas</a>
         <a href="{{ url_for('stock.importar') }}" class="{{ 'activo' if seccion.startswith('stock.importar') }}">Importar Excel</a>
+        <a href="{{ url_for('limpieza.limpiar_datos') }}" class="{{ 'activo' if seccion.startswith('limpieza.') }}">🧹 Limpiar datos</a>
         <a href="{{ url_for('deposito.terminal') }}">📱 Terminal</a>
       </nav>
     </div>

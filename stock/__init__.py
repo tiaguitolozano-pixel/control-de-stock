@@ -40,12 +40,14 @@ def create_app(config=None):
         db.init_db()
 
     from .deposito import bp as bp_deposito
+    from .limpieza import bp as bp_limpieza
     from .rutas import bp
     from .trasvasos import bp as bp_trasvasos
 
     app.register_blueprint(bp)
     app.register_blueprint(bp_deposito)
     app.register_blueprint(bp_trasvasos)
+    app.register_blueprint(bp_limpieza)
     return app
 
 

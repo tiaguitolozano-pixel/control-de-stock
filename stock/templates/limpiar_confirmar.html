@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block titulo %}Confirmar limpieza{% endblock %}
+{% block contenido %}
+<h1>🧹 ¿Seguro que querés borrar esto?</h1>
+<div class="tarjeta aviso-amarillo">
+  <p><strong>Empresa:</strong> {{ nombre_empresa or 'todas las empresas' }}<br>
+     <strong>Apartados:</strong> {% for s in elegidas %}{{ nombres[s] }}{{ ', ' if not loop.last }}{% endfor %}</p>
+  {% if borrado %}
+  <p>Se van a borrar:</p>
+  <ul>{% for nombre, n in borrado %}<li><strong>{{ n|num }}</strong> {{ nombre }}</li>{% endfor %}</ul>
+  {% else %}
+  <p>No hay nada para borrar en lo que elegiste: ya está vacío.</p>
+  {% endif %}
+  {% if negativos %}
+  <p><strong>Ojo:</strong> {{ negativos|length }} {{ 'lote queda' if negativos|length == 1 else 'lotes quedan' }} con saldo negativo,
+    porque hay egresos que sacaron mercadería de lo que se borra:
+    {% for n in negativos[:8] %}{{ n.empresa }} · {{ n.codigo }} lote {{ n.lote or '(sin lote)' }}{{ ', ' if not loop.last }}{% endfor %}{{ '…' if negativos|length > 8 }}.
+    Si es todo de prueba, conviene limpiar «Remitos y todo el stock».</p>
+  {% endif %}
+  <p>Antes de borrar se guarda una copia de todo. Si te equivocás, en «Limpiar datos» → «Volver atrás» queda como estaba.</p>
+</div>
+<form method="post" class="tarjeta">
+  <input type="hidden" name="empresa_id" value="{{ empresa_id or '' }}">
+  {% for s in elegidas %}<input type="hidden" name="seccion" value="{{ s }}">{% endfor %}
+  {% if borrado %}
+  <div class="campo" style="max-width:320px">
+    <label>Para confirmar, escribí <strong>{{ palabra }}</strong></label>
+    <input name="palabra" autocomplete="off" autofocus>
+  </div>
+  {% endif %}
+  <div class="acciones">
+    {% if borrado %}<button class="boton rojo" name="paso" value="confirmar">🗑 Sí, borrar</button>{% endif %}
+    <button class="boton secundario" name="paso" value="volver">No, volver</button>
+  </div>
+</form>
+{% endblock %}

@@ -12,7 +12,7 @@
         {% if c.trasvaso_id and c.existe_trasvaso %}<a href="{{ url_for('trasvasos.trasvaso_detalle', trasvaso_id=c.trasvaso_id) }}">{{ c.remito or 'Trasvaso' }}</a>
         {% elif c.movimiento_id and c.existe_remito %}<a href="{{ url_for('stock.movimiento_detalle', movimiento_id=c.movimiento_id) }}">{{ c.remito }}</a>
         {% else %}{{ c.remito or '—' }}{% endif %}
-        <div class="ayuda">{{ {'INGRESO': 'Ingreso', 'EGRESO': 'Egreso', 'TRASVASO': 'Trasvaso'}.get(c.tipo, '') }}{{ ' del ' ~ (c.fecha|fecha) if c.fecha }}</div>
+        <div class="ayuda">{{ {'INGRESO': 'Ingreso', 'EGRESO': 'Egreso', 'TRASVASO': 'Trasvaso', 'LIMPIEZA': 'Limpieza de datos'}.get(c.tipo, '') }}{{ ' del ' ~ (c.fecha|fecha) if c.fecha }}</div>
       </td>
       <td>{{ c.empresa or '' }}</td>
       {% endif %}
