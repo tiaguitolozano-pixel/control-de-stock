@@ -19,7 +19,7 @@ sys.path.insert(0, CARPETA)
 from waitress import serve  # noqa: E402
 
 from stock import create_app  # noqa: E402
-from stock.db import respaldo_diario  # noqa: E402
+from stock.db import respaldo_diario, respaldos_automaticos  # noqa: E402
 
 PUERTO = int(os.environ.get("STOCK_PUERTO", "5000"))
 
@@ -42,6 +42,7 @@ if __name__ == "__main__":
     except OSError as error:  # que un problema con la copia no impida usar el programa
         respaldo = None
         print(f" ATENCIÓN: no se pudo guardar la copia de respaldo del día ({error}).")
+    respaldos_automaticos(app.config["DATABASE"])
     print("=" * 60)
     print(" Control de stock funcionando.")
     print(f" En esta PC:          http://localhost:{PUERTO}")

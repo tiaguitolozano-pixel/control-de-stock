@@ -4,6 +4,7 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
+from conftest import entrar
 from stock import create_app
 from stock import insumos as ins
 from stock.db import ESQUEMA, MIGRACIONES, get_db, stock_por_id
@@ -306,7 +307,7 @@ def test_migracion_desde_la_version_3(tmp_path):
         assert lleva["Contenedores IBC"] == lleva["Cisternas"] == 1 and lleva["Bolsas"] == 0
         assert "trasvaso_id" in {c[1] for c in db.execute("PRAGMA table_info(movimientos)")}
     assert len(list((tmp_path / "datos" / "respaldos").glob("antes-de-actualizar-v3_*.db"))) == 1
-    assert app.test_client().get("/trasvasos").status_code == 200
+    assert entrar(app).get("/trasvasos").status_code == 200
 
 
 # ------------------------------------------- envases vacíos de cada cliente
@@ -392,4 +393,4 @@ def test_migracion_desde_la_version_4(tmp_path):
     # El conteo del depósito (sin cliente) queda anulado; el del trasvaso pasa a ser de su empresa.
     assert filas == [("CONTEO", None, 1), ("TRASVASO", 1, 0)]
     assert len(list((tmp_path / "datos" / "respaldos").glob("antes-de-actualizar-v4_*.db"))) == 1
-    assert app.test_client().get("/trasvasos/envases").status_code == 200
+    assert entrar(app).get("/trasvasos/envases").status_code == 200

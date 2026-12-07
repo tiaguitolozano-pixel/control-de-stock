@@ -5,6 +5,7 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
+from conftest import entrar
 from stock import create_app
 from stock import insumos as ins
 from stock.db import get_db
@@ -267,7 +268,7 @@ def test_fotos_van_en_las_observaciones(client):
 
 def test_envio_demasiado_grande(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.db"), "MAX_CONTENT_LENGTH": 2000})
-    client = app.test_client()
+    client = entrar(app)
     r = client.post("/movimientos/nuevo/ingreso", data={"fotos": (BytesIO(JPG * 100), "grande.jpg")},
                     content_type="multipart/form-data", headers={"Referer": "/movimientos/nuevo/ingreso"},
                     follow_redirects=True)

@@ -15,7 +15,7 @@
     <div><dt>N° de orden</dt><dd>{{ t.orden }}</dd></div>
     <div><dt>N° de remito</dt><dd>{{ t.remito or '—' }}</dd></div>
     <div><dt>Origen</dt><dd>{{ origenes[t.origen] }}</dd></div>
-    <div><dt>Cargado el</dt><dd>{{ t.creado_en|fecha }} {{ t.creado_en[11:16] }}</dd></div>
+    <div><dt>Cargado el</dt><dd>{{ t.creado_en|fecha }} {{ t.creado_en[11:16] }}{% if t.creado_por %} por {{ t.creado_por }}{% endif %}</dd></div>
     {% if t.anulado %}<div><dt>Motivo de anulación</dt><dd>{{ t.motivo_anulacion }}</dd></div>{% endif %}
   </dl>
   {#- Un trasvaso dentro del depósito no tiene transporte: el bloque solo aparece si se anotó algo. -#}

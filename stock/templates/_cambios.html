@@ -6,7 +6,7 @@
   <tbody>
   {% for c in cambios %}
     <tr>
-      <td class="nowrap">{{ c.creado_en|fecha }} {{ c.creado_en[11:16] }}</td>
+      <td class="nowrap">{{ c.creado_en|fecha }} {{ c.creado_en[11:16] }}{% if c.usuario %}<div class="ayuda">por {{ c.usuario }}</div>{% endif %}</td>
       {% if con_remito %}
       <td class="nowrap">
         {% if c.trasvaso_id and c.existe_trasvaso %}<a href="{{ url_for('trasvasos.trasvaso_detalle', trasvaso_id=c.trasvaso_id) }}">{{ c.remito or 'Trasvaso' }}</a>

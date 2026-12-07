@@ -7,4 +7,9 @@
   <a href="{{ url_for('deposito.terminal_despachar') }}">🚚 Despachar<small>Escaneá los pallets que suben al camión y confirmá el egreso.</small></a>
 </nav>
 <p class="ayuda centro"><a href="{{ url_for('stock.inicio') }}">Ir al programa completo</a></p>
+{% if g.usuario %}
+<form class="ayuda centro" method="post" action="{{ url_for('usuarios.salir') }}">
+  👤 {{ g.usuario.nombre }} · <button style="background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:0">Salir</button>
+</form>
+{% endif %}
 {% endblock %}

@@ -19,6 +19,7 @@ from . import insumos as ins
 from . import pallets as pl
 from . import remitos as rm
 from . import vacios
+from .usuarios import nombre_usuario
 from .db import get_db
 from .formato import formato_fecha, formato_numero
 from .rutas import (
@@ -291,9 +292,10 @@ def trasvaso_nuevo():
 
     empresa_id, fecha, orden, observaciones = d["empresa_id"], d["fecha"], d["orden"], d["observaciones"]
     cur = db.execute(
-        """INSERT INTO trasvasos (empresa_id, fecha, orden, remito, origen, kilos_origen, observaciones)
-           VALUES (?,?,?,?,?,?,?)""",
-        (empresa_id, fecha, orden, d["remito"] or None, d["origen"], d["kilos_origen"], observaciones or None),
+        """INSERT INTO trasvasos (empresa_id, fecha, orden, remito, origen, kilos_origen, observaciones, creado_por)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (empresa_id, fecha, orden, d["remito"] or None, d["origen"], d["kilos_origen"], observaciones or None,
+         nombre_usuario()),
     )
     trasvaso_id = cur.lastrowid
     numero = remito_de_orden(orden)

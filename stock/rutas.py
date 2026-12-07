@@ -18,6 +18,7 @@ from flask import (
     url_for,
 )
 
+from .usuarios import nombre_usuario
 from .db import (
     asegurar_envase,
     envases,
@@ -446,8 +447,9 @@ def _guardar_stock_inicial(producto, si, fecha, items, vencimientos):
     if items and fecha != si["fecha"]:
         if si["otros"]:
             nuevo = db.execute(
-                "INSERT INTO movimientos (tipo, fecha, remito, empresa_id, observaciones) VALUES ('INGRESO',?,?,?,?)",
-                (fecha, si["remito"], si["empresa_id"], si["observaciones"]),
+                "INSERT INTO movimientos (tipo, fecha, remito, empresa_id, observaciones, creado_por)"
+                " VALUES ('INGRESO',?,?,?,?,?)",
+                (fecha, si["remito"], si["empresa_id"], si["observaciones"], nombre_usuario()),
             ).lastrowid
             mios = [r[0] for r in db.execute(
                 "SELECT id FROM movimiento_items WHERE movimiento_id = ? AND producto_id = ?", (si["id"], pid))]

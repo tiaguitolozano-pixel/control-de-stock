@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}Cambiar mi contraseña{% endblock %}
+{% block contenido %}
+<div class="caja-ingreso">
+  <h1>Cambiar mi contraseña</h1>
+  {% include "_errores.html" %}
+  <form method="post" class="tarjeta">
+    <div class="campo"><label>Contraseña actual</label><input type="password" name="actual" required autofocus autocomplete="current-password"></div>
+    <div class="campo"><label>Contraseña nueva (al menos 8)</label><input type="password" name="clave" required autocomplete="new-password"></div>
+    <div class="campo"><label>Repetí la nueva</label><input type="password" name="clave2" required autocomplete="new-password"></div>
+    <button class="boton">Cambiar</button>
+    <a class="boton secundario" href="{{ url_for('stock.inicio') }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

@@ -271,6 +271,22 @@ MIGRACIONES = [
     CREATE INDEX IF NOT EXISTS idx_cambios_movimiento ON cambios(movimiento_id);
     CREATE INDEX IF NOT EXISTS idx_cambios_trasvaso ON cambios(trasvaso_id);
     """,
+    # 7: usuarios con contraseña (para usarlo por internet) y quién cargó o cambió cada cosa.
+    """
+    CREATE TABLE IF NOT EXISTS usuarios (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        nombre TEXT NOT NULL,
+        clave_hash TEXT NOT NULL,
+        admin INTEGER NOT NULL DEFAULT 0,
+        activo INTEGER NOT NULL DEFAULT 1,
+        creado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        ultimo_ingreso TEXT
+    );
+    ALTER TABLE cambios ADD COLUMN usuario TEXT;
+    ALTER TABLE movimientos ADD COLUMN creado_por TEXT;
+    ALTER TABLE trasvasos ADD COLUMN creado_por TEXT;
+    """,
 ]
 
 
@@ -457,3 +473,20 @@ def asegurar_envase(nombre):
     nombre = (nombre or "").strip()
     if nombre:
         get_db().execute("INSERT OR IGNORE INTO envases (nombre) VALUES (?)", (nombre,))
+
+
+def respaldos_automaticos(ruta_db, cada_horas=1):
+    """Mientras el programa está abierto (un servidor puede estar semanas sin reiniciarse), revisa cada hora si ya
+    está la copia del día y si no, la guarda."""
+    import threading
+    import time
+
+    def ciclo():
+        while True:
+            time.sleep(cada_horas * 3600)
+            try:
+                respaldo_diario(ruta_db)
+            except Exception as error:  # noqa: BLE001 - que una copia fallida no tire el programa
+                print(f" ATENCIÓN: no se pudo guardar la copia del día ({error}).", flush=True)
+
+    threading.Thread(target=ciclo, name="respaldos", daemon=True).start()

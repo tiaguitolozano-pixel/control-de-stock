@@ -23,7 +23,7 @@
     <div><dt>Empresa</dt><dd>{{ m.empresa }}</dd></div>
     <div><dt>Fecha</dt><dd>{{ m.fecha|fecha }}</dd></div>
     <div><dt>N° de remito</dt><dd>{{ m.remito }}</dd></div>
-    <div><dt>Cargado el</dt><dd>{{ m.creado_en|fecha }} {{ m.creado_en[11:16] }}</dd></div>
+    <div><dt>Cargado el</dt><dd>{{ m.creado_en|fecha }} {{ m.creado_en[11:16] }}{% if m.creado_por %} por {{ m.creado_por }}{% endif %}</dd></div>
     {% if m.anulado %}<div><dt>Motivo de anulación</dt><dd>{{ m.motivo_anulacion }}</dd></div>{% endif %}
   </dl>
   {{ partes.datos_transporte(m) }}

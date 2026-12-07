@@ -11,7 +11,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 
 from . import correcciones as cr
 from .db import get_db, respaldar
@@ -19,6 +19,13 @@ from .formato import formato_numero
 from .historial import lotes_con_saldo_negativo
 
 bp = Blueprint("limpieza", __name__)
+
+
+@bp.before_request
+def _solo_admin():
+    if not g.get("usuario") or not g.usuario["admin"]:
+        flash("Limpiar datos lo puede hacer solo un administrador.", "error")
+        return redirect(url_for("stock.inicio"))
 
 PALABRA = "BORRAR"
 PREFIJO = "antes-de-limpiar_"

@@ -20,6 +20,7 @@ from . import insumos as ins
 from . import pallets as pl
 from . import remitos as rm
 from . import vacios
+from .usuarios import nombre_usuario
 from .db import get_db, stock_por_lote_id
 from .formato import formato_fecha, formato_numero
 
@@ -157,9 +158,9 @@ def anotar(accion, detalle, movimiento_id=None, trasvaso_id=None, empresa_id=Non
            remito=None):
     """Anota una corrección (EDITADO) o un borrado (BORRADO). No hace commit."""
     get_db().execute(
-        """INSERT INTO cambios (accion, movimiento_id, trasvaso_id, empresa_id, tipo, fecha, remito, detalle)
-           VALUES (?,?,?,?,?,?,?,?)""",
-        (accion, movimiento_id, trasvaso_id, empresa_id, tipo, fecha, remito, detalle),
+        """INSERT INTO cambios (accion, movimiento_id, trasvaso_id, empresa_id, tipo, fecha, remito, detalle, usuario)
+           VALUES (?,?,?,?,?,?,?,?,?)""",
+        (accion, movimiento_id, trasvaso_id, empresa_id, tipo, fecha, remito, detalle, nombre_usuario()),
     )
 
 

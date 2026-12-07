@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 
 from openpyxl import load_workbook
 
+from .usuarios import nombre_usuario
 from .db import asegurar_envase, get_db
 
 
@@ -160,9 +161,10 @@ def registrar_movimiento(tipo, empresa_id, fecha, remito, observaciones, items, 
     db = get_db()
     t = {c: ((transporte or {}).get(c) or "").strip() or None for c in CAMPOS_TRANSPORTE}
     cur = db.execute(
-        f"""INSERT INTO movimientos (tipo, fecha, remito, empresa_id, observaciones, {", ".join(CAMPOS_TRANSPORTE)})
-            VALUES (?,?,?,?,?{",?" * len(CAMPOS_TRANSPORTE)})""",
-        (tipo, fecha, remito, empresa_id, observaciones, *(t[c] for c in CAMPOS_TRANSPORTE)),
+        f"""INSERT INTO movimientos (tipo, fecha, remito, empresa_id, observaciones, creado_por,
+                                     {", ".join(CAMPOS_TRANSPORTE)})
+            VALUES (?,?,?,?,?,?{",?" * len(CAMPOS_TRANSPORTE)})""",
+        (tipo, fecha, remito, empresa_id, observaciones, nombre_usuario(), *(t[c] for c in CAMPOS_TRANSPORTE)),
     )
     mid = cur.lastrowid
     db.executemany(

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Copia de seguridad{% endblock %}
+{% block contenido %}
+<h1>Copia de seguridad</h1>
+<div class="tarjeta">
+  <p>El programa ya guarda solo una copia por día de la base (se quedan las últimas 30). Pero esas copias están en el
+    mismo servidor: si el servidor se pierde, se pierden con él.</p>
+  <p><b>Por eso conviene bajar esta copia completa una vez por semana</b> y guardarla en la PC, un pendrive o Google
+    Drive. Es un archivo .zip con todos los datos y todas las fotos.</p>
+  <form method="post" action="{{ url_for('usuarios.copia_descargar') }}">
+    <button class="boton">💾 Bajar la copia completa</button>
+  </form>
+</div>
+<div class="tarjeta aviso-amarillo">
+  <h2 style="margin-top:0">Subir una copia</h2>
+  <p>Sirve para volver a una copia bajada antes, o para pasar los datos de la PC al servidor (en la PC, bajá la copia
+    desde esta misma pantalla y subila acá). <b>Reemplaza todos los datos</b> por los de la copia. Lo que había se
+    guarda antes en las copias del servidor, por si te equivocaste de archivo.</p>
+  <form method="post" action="{{ url_for('usuarios.copia_subir') }}" enctype="multipart/form-data">
+    <div class="campo"><input type="file" name="copia" accept=".zip" required></div>
+    <label class="check campo"><input type="checkbox" name="entiendo" value="1" required> Entiendo que se reemplazan todos los datos</label>
+    <button class="boton rojo">Subir y reemplazar</button>
+  </form>
+  <p class="ayuda">Después hay que volver a entrar, con un usuario que exista en la copia.</p>
+</div>
+{% endblock %}

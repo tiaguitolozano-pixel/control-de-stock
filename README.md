@@ -1,7 +1,8 @@
 # Control de stock
 
 Programa para llevar el stock de la mercadería que varias empresas clientes guardan en nuestro depósito.
-Se usa desde el navegador (Chrome, Edge, Firefox) y funciona en la red de la oficina, sin internet y sin pagar servidores.
+Se usa desde el navegador (Chrome, Edge, Firefox). Funciona en la red de la oficina sin internet, o subido a un
+servidor en internet para entrar desde cualquier lado (ver [Subirlo a internet](#subirlo-a-internet-para-que-todos-usen-los-mismos-datos)).
 
 ## Qué hace
 
@@ -111,6 +112,43 @@ mientras el programa está abierto puede dañar la base. Para hacer un respaldo,
 
 Además, cada vez que se abre el programa se guarda una copia del día en `datos/respaldos/stock-AAAA-MM-DD.db`
 (se guardan las últimas 30).
+
+## Usuarios y contraseñas
+
+Para usar el programa cada persona entra con su usuario y contraseña (en la PC y en el celular del depósito; la
+sesión queda abierta 30 días). La primera vez que se abre la versión con usuarios, el programa pide crear el
+**administrador**. Desde **👥 Usuarios** el administrador crea los usuarios de los demás, les pone una contraseña
+nueva si se la olvidan y los da de baja. Solo los administradores limpian datos y manejan las copias de seguridad.
+En cada remito y trasvaso se ve quién lo cargó, y en **Cambios y borrados**, quién corrigió o borró.
+Cada uno cambia su contraseña tocando su nombre, arriba a la derecha.
+
+**👥 Usuarios → 💾 Copia de seguridad**: baja un .zip con todos los datos y todas las fotos (conviene hacerlo una vez
+por semana y guardarlo fuera del servidor) y permite subir una copia para volver a ella o para pasar los datos de la
+PC al servidor.
+
+## Subirlo a internet (para que todos usen los mismos datos)
+
+Así todos (oficina, depósito, desde el celular) entran a la misma dirección con https y ven los mismos datos, sin
+depender de que una PC esté prendida. Está preparado para **Railway** (railway.com), plan Hobby: 5 dólares por mes,
+que incluyen 5 dólares de uso; este programa entra en eso.
+
+1. Entrar a railway.com con **Sign in with GitHub** (la misma cuenta de GitHub del programa) y pasar al plan
+   **Hobby** con una tarjeta.
+2. **New Project → Deploy from GitHub repo** y elegir este repositorio (darle permiso a Railway cuando lo pida).
+   Usa el `Dockerfile` y el `railway.json` del repositorio; no hay que configurar nada más para armarlo.
+3. Sobre el servicio, **Attach Volume** (disco permanente) con *Mount path* `/data`. Sin esto, los datos se borran
+   en cada reinicio. El programa encuentra el disco solo.
+4. En **Variables**: `STOCK_ADMIN_USUARIO` (por ejemplo `tiago`) y `STOCK_ADMIN_CLAVE` (la contraseña del primer
+   administrador; solo se usa mientras no haya ningún usuario).
+5. En **Settings → Networking → Generate Domain**: da la dirección, del tipo `https://algo.up.railway.app`.
+6. Entrar a esa dirección con ese usuario y crear los usuarios de los demás. Para pasar lo que ya está cargado en la
+   PC: en la PC, *Usuarios → Copia de seguridad → Bajar*, y en el servidor, *Subir y reemplazar*.
+
+Cada vez que se actualiza la rama que usa Railway, el servidor se actualiza solo y los datos quedan (están en el
+disco `/data`, junto con las copias diarias y las fotos).
+
+Otras variables: `STOCK_DATOS` (carpeta de los datos, si el servidor no es Railway), `STOCK_SECRET_KEY` (si no está,
+se genera una y se guarda en la carpeta de datos). `servidor.py` es el arranque para internet (escucha en `PORT`).
 
 ## Primeros pasos
 
