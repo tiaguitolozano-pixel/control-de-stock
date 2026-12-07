@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Ingresar{% endblock %}
+{% block contenido %}
+<div class="caja-ingreso">
+  <h1>Ingresar</h1>
+  <form method="post" class="tarjeta">
+    <input type="hidden" name="siguiente" value="{{ siguiente }}">
+    <div class="campo"><label>Usuario</label>
+      <input name="usuario" value="{{ usuario }}" autocomplete="username" autocapitalize="none" autocorrect="off" required {{ 'autofocus' if not usuario }}></div>
+    <div class="campo"><label>Contraseña</label>
+      <input type="password" name="clave" autocomplete="current-password" required {{ 'autofocus' if usuario }}></div>
+    <button class="boton">Entrar</button>
+    <p class="ayuda">¿Te olvidaste la contraseña? Pedile a un administrador que te ponga una nueva.</p>
+  </form>
+</div>
+{% endblock %}

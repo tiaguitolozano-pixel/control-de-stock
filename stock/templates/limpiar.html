@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block titulo %}Limpiar datos{% endblock %}
+{% block contenido %}
+<h1>🧹 Limpiar datos</h1>
+<p class="ayuda">Para la etapa de prueba: borra de una vez un apartado entero, de una empresa o de todas.
+  Antes de borrar te muestra cuánto se va a ir y te pide confirmar. Además se guarda una copia de cómo estaba todo,
+  así que si te equivocás podés volver atrás desde esta misma pantalla (abajo).
+  Para borrar un solo remito no hace falta esto: abrilo en Movimientos y usá «Borrar».</p>
+
+<form method="post" class="tarjeta">
+  <div class="campo" style="max-width:320px">
+    <label>¿De qué empresa?</label>
+    <select name="empresa_id" id="empresa">
+      <option value="">Todas las empresas</option>
+      {% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if e.id == empresa_id }}>{{ e.nombre }}</option>{% endfor %}
+    </select>
+  </div>
+  <label style="display:block;margin-bottom:6px"><strong>¿Qué querés borrar?</strong></label>
+  <ul class="limpiar-opciones">
+    {% for clave, titulo, explicacion in secciones_disponibles %}
+    <li>
+      <label class="casilla">
+        <input type="checkbox" name="seccion" value="{{ clave }}" {{ 'checked' if clave in elegidas }}
+               {% if clave == 'ubicaciones' %}data-solo-todas{% endif %}>
+        <strong>{{ titulo }}</strong>
+      </label>
+      <div class="ayuda">{{ explicacion }}</div>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="ayuda">No se tocan las listas de tipos de envase ni de insumos. Las fotos quedan guardadas en la carpeta datos/fotos.</p>
+  <div class="acciones"><button class="boton">Ver qué se va a borrar →</button></div>
+</form>
+
+<h2>Volver atrás</h2>
+{% if respaldos %}
+<form method="post" action="{{ url_for('limpieza.deshacer') }}" class="tarjeta">
+  <p>Cada limpieza guarda antes una copia de todos los datos. Elegí la copia y los datos vuelven a como estaban en ese momento.</p>
+  <div class="campo" style="max-width:420px">
+    <label>Copia</label>
+    <select name="archivo">
+      {% for archivo, cuando in respaldos %}<option value="{{ archivo }}">Antes de la limpieza del {{ cuando }}</option>{% endfor %}
+    </select>
+  </div>
+  <label class="campo casilla">
+    <input type="checkbox" name="entiendo" value="1">
+    <span>Entiendo que se pierde todo lo que se cargó <em>después</em> de esa limpieza (igual queda guardado en otra copia, por las dudas).</span>
+  </label>
+  <div class="acciones"><button class="boton secundario">↩ Volver a como estaba</button></div>
+</form>
+{% else %}
+<div class="tarjeta vacio">Todavía no se hizo ninguna limpieza, así que no hay nada para volver atrás.</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  // Las ubicaciones son de todas las empresas: solo se pueden limpiar con «Todas las empresas».
+  (function () {
+    var empresa = document.getElementById('empresa');
+    var ubic = document.querySelector('[data-solo-todas]');
+    function revisar() {
+      var una = empresa.value !== '';
+      ubic.disabled = una;
+      if (una) ubic.checked = false;
+      ubic.closest('li').style.opacity = una ? 0.5 : 1;
+    }
+    empresa.addEventListener('change', revisar);
+    revisar();
+  })();
+</script>
+{% endblock %}

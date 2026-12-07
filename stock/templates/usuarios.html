@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios{% endblock %}
+{% block contenido %}
+<h1>Usuarios</h1>
+<div class="acciones">
+  <a class="boton" href="{{ url_for('usuarios.editar') }}">+ Nuevo usuario</a>
+  <a class="boton secundario" href="{{ url_for('usuarios.copia') }}">💾 Copia de seguridad</a>
+</div>
+<p class="ayuda">Cada persona que usa el programa (en la oficina o con el celular en el depósito) tiene que tener su
+  usuario. Así se sabe quién cargó o corrigió cada remito. Los <b>administradores</b> además crean usuarios, limpian
+  datos y bajan la copia de seguridad.</p>
+<div class="tabla"><table>
+  <tr><th>Nombre</th><th>Usuario</th><th>Tipo</th><th>Último ingreso</th><th></th></tr>
+  {% for u in usuarios %}
+  <tr class="{{ 'anulado' if not u.activo }}">
+    <td>{{ u.nombre }}</td><td>{{ u.usuario }}</td>
+    <td>{{ 'Administrador' if u.admin else 'Común' }}{% if not u.activo %} <span class="etq inactivo">dado de baja</span>{% endif %}</td>
+    <td>{{ u.ultimo_ingreso or '—' }}</td>
+    <td><a class="boton chico secundario" href="{{ url_for('usuarios.editar', uid=u.id) }}">✎ Editar</a></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

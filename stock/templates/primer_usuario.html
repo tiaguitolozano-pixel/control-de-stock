@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}Primer usuario{% endblock %}
+{% block contenido %}
+<div class="caja-ingreso">
+  <h1>Crear el administrador</h1>
+  {% if en_internet %}
+  <div class="tarjeta aviso-amarillo">
+    Todavía no hay ningún usuario. Por seguridad, en internet el primer administrador no se crea desde esta página:
+    hay que cargar las variables <b>STOCK_ADMIN_USUARIO</b> y <b>STOCK_ADMIN_CLAVE</b> en el servidor y reiniciarlo.
+  </div>
+  {% else %}
+  <p>Desde ahora, para usar el programa cada uno entra con su usuario y contraseña. Primero creá el tuyo: vas a ser
+    el administrador (el que crea los usuarios de los demás).</p>
+  {% include "_errores.html" %}
+  <form method="post" class="tarjeta">
+    <div class="campo"><label>Tu nombre</label><input name="nombre" value="{{ d.nombre or '' }}" required autofocus placeholder="Tiago"></div>
+    <div class="campo"><label>Usuario (para entrar, sin espacios)</label>
+      <input name="usuario" value="{{ d.usuario or '' }}" required autocapitalize="none" autocorrect="off" placeholder="tiago"></div>
+    <div class="campo"><label>Contraseña (al menos 8 letras o números)</label><input type="password" name="clave" required autocomplete="new-password"></div>
+    <div class="campo"><label>Repetí la contraseña</label><input type="password" name="clave2" required autocomplete="new-password"></div>
+    <button class="boton">Crear y entrar</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
