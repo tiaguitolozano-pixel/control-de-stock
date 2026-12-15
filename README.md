@@ -126,6 +126,19 @@ Cada uno cambia su contraseña tocando su nombre, arriba a la derecha.
 por semana y guardarlo fuera del servidor) y permite subir una copia para volver a ella o para pasar los datos de la
 PC al servidor.
 
+### Si no podés entrar con tu usuario
+
+- El usuario no distingue mayúsculas (`Tiago` y `tiago` son lo mismo); la contraseña **sí**: fijate que no esté
+  activada la tecla de mayúsculas. Los espacios de más al principio o al final no cuentan.
+- El programa de la PC y el de internet tienen **cada uno sus propios usuarios**. Si subiste una copia de seguridad
+  al servidor, quedan los usuarios (y contraseñas) de esa copia.
+- Después de 5 intentos mal, ese usuario queda trabado 10 minutos.
+- **En la PC**: cerrá el programa y hacé doble clic en `cambiar_clave.bat`. Muestra los usuarios que hay y te deja
+  ponerle una contraseña nueva a cualquiera (lo deja activo y destrabado).
+- **En internet (Railway)**: en *Variables* poné `STOCK_ADMIN_USUARIO` (tu usuario), `STOCK_ADMIN_CLAVE` (la
+  contraseña nueva) y `STOCK_ADMIN_FORZAR` = `1`. Railway reinicia el programa y esa contraseña queda puesta.
+  Cuando ya entraste, **borrá `STOCK_ADMIN_FORZAR`** (si no, cada reinicio la vuelve a poner).
+
 ## Subirlo a internet (para que todos usen los mismos datos)
 
 Así todos (oficina, depósito, desde el celular) entran a la misma dirección con https y ven los mismos datos, sin

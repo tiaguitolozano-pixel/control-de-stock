@@ -193,3 +193,44 @@ def test_subir_copia_reemplaza_los_datos(app, client, tmp_path):
     assert any(n.startswith("antes-de-subir-copia_")
                for n in os.listdir(os.path.join(os.path.dirname(app.config["DATABASE"]), "respaldos")))
     entrar(app)  # el usuario de la copia sigue sirviendo
+
+
+def test_forzar_la_clave_del_admin_desde_variables(tmp_path, monkeypatch):
+    """Si el administrador no puede entrar en internet: STOCK_ADMIN_FORZAR=1 le vuelve a poner la contraseña."""
+    ruta = str(tmp_path / "t.db")
+    monkeypatch.setenv("STOCK_EN_INTERNET", "1")
+    monkeypatch.setenv("STOCK_ADMIN_USUARIO", "tiago")
+    monkeypatch.setenv("STOCK_ADMIN_CLAVE", "clave-vieja-123")
+    create_app({"TESTING": True, "DATABASE": ruta})
+    # sin forzar, cambiar la variable no toca al usuario que ya existe
+    monkeypatch.setenv("STOCK_ADMIN_CLAVE", "clave-nueva-456")
+    app = create_app({"TESTING": True, "DATABASE": ruta})
+    datos = {"usuario": "Tiago", "clave": "clave-nueva-456"}
+    assert app.test_client().post("/ingresar", data=datos, base_url="https://s.ejemplo.com").status_code == 401
+    monkeypatch.setenv("STOCK_ADMIN_FORZAR", "1")
+    app = create_app({"TESTING": True, "DATABASE": ruta})
+    assert app.test_client().post("/ingresar", data=datos, base_url="https://s.ejemplo.com").status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM usuarios").fetchone()[0] == 1
+
+
+def test_espacios_de_mas_en_la_clave_no_cuentan(app):
+    entrar(app, usuario="juan", clave="clave-de-juan", admin=False)
+    c = app.test_client()
+    assert c.post("/ingresar", data={"usuario": " Juan ", "clave": "clave-de-juan "}).status_code == 302
+    r = app.test_client().post("/ingresar", data={"usuario": "juan", "clave": "otra-clave"})
+    assert r.status_code == 401 and "mayúsculas".encode() in r.data
+
+
+def test_cambiar_clave_desde_la_pc(app, monkeypatch, capsys):
+    import cambiar_clave
+    entrar(app, usuario="tiago", clave="me-la-olvide", admin=True)
+    with app.app_context():
+        get_db().execute("UPDATE usuarios SET activo = 0").connection.commit()
+    claves = iter(["clave-nueva-1", "clave-nueva-1"])
+    monkeypatch.setattr(cambiar_clave, "create_app", lambda: app)
+    monkeypatch.setattr("builtins.input", lambda _: "TIAGO")
+    monkeypatch.setattr(cambiar_clave.getpass, "getpass", lambda _: next(claves))
+    assert cambiar_clave.main() == 0
+    assert "ya entra" in capsys.readouterr().out
+    assert app.test_client().post("/ingresar", data={"usuario": "tiago", "clave": "clave-nueva-1"}).status_code == 302
