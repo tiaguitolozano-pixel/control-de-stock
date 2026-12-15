@@ -59,12 +59,42 @@ def crear_usuario(usuario, nombre, clave, admin=False):
     return cur.lastrowid
 
 
+def poner_clave(usuario, clave, admin=None):
+    """Le pone esa contraseña al usuario (sin importar mayúsculas), lo reactiva y lo destraba.
+
+    Si no existe, lo crea (como administrador si admin no es False). Devuelve "cambiada" o "creado".
+    """
+    db = get_db()
+    fila = db.execute("SELECT * FROM usuarios WHERE usuario = ?", (usuario.strip(),)).fetchone()
+    if fila is None:
+        crear_usuario(usuario, usuario, clave, admin=admin is not False)
+        return "creado"
+    db.execute("UPDATE usuarios SET clave_hash = ?, activo = 1 WHERE id = ?", (generate_password_hash(clave), fila["id"]))
+    if admin is not None:
+        db.execute("UPDATE usuarios SET admin = ? WHERE id = ?", (1 if admin else 0, fila["id"]))
+    db.commit()
+    with _candado:
+        _fallidos().pop(fila["usuario"].lower(), None)
+    return "cambiada"
+
+
 def admin_inicial_desde_variables():
-    """En internet: si no hay usuarios, crea el administrador con STOCK_ADMIN_USUARIO / STOCK_ADMIN_CLAVE."""
+    """En internet: si no hay usuarios, crea el administrador con STOCK_ADMIN_USUARIO / STOCK_ADMIN_CLAVE.
+
+    Con STOCK_ADMIN_FORZAR=1 además le vuelve a poner esa contraseña aunque ya exista (para cuando el
+    administrador no puede entrar). Después de entrar hay que sacar esa variable.
+    """
     clave = os.environ.get("STOCK_ADMIN_CLAVE", "")
-    if not clave or hay_usuarios():
+    if not clave:
         return
     usuario = os.environ.get("STOCK_ADMIN_USUARIO", "").strip() or "admin"
+    if os.environ.get("STOCK_ADMIN_FORZAR") == "1":
+        resultado = poner_clave(usuario, clave, admin=True)
+        print(f" Usuario «{usuario}»: contraseña {'puesta' if resultado == 'cambiada' else 'creada'} desde las "
+              "variables (STOCK_ADMIN_FORZAR=1). Cuando puedas entrar, sacá esa variable.", flush=True)
+        return
+    if hay_usuarios():
+        return
     crear_usuario(usuario, usuario, clave, admin=True)
 
 
@@ -108,8 +138,12 @@ def _entrar(fila):
     session["uid"] = fila["id"]
     session["sello"] = _sello(fila)
     db = get_db()
-    db.execute("UPDATE usuarios SET ultimo_ingreso = datetime('now', 'localtime') WHERE id = ?", (fila["id"],))
-    db.commit()
+    try:
+        db.execute("UPDATE usuarios SET ultimo_ingreso = datetime('now', 'localtime') WHERE id = ?", (fila["id"],))
+        db.commit()
+    except sqlite3.OperationalError:
+        # Si la base está ocupada un momento (por ejemplo OneDrive sincronizando), igual se entra.
+        db.rollback()
 
 
 def _trabado(clave_usuario):
@@ -135,6 +169,14 @@ def _siguiente_seguro(destino):
     return url_for("stock.inicio")
 
 
+def _clave_correcta(fila, clave):
+    # Un espacio de más al principio o al final (pasa al copiar y pegar, o con el teclado del celular) no cuenta.
+    for intento in dict.fromkeys((clave, clave.strip())):
+        if intento and check_password_hash(fila["clave_hash"], intento):
+            return True
+    return False
+
+
 @bp.route("/ingresar", methods=["GET", "POST"])
 def ingresar():
     if not hay_usuarios():
@@ -148,13 +190,15 @@ def ingresar():
             flash(f"Demasiados intentos fallidos. Esperá {MINUTOS_TRABADO} minutos y probá de nuevo.", "error")
         else:
             fila = get_db().execute("SELECT * FROM usuarios WHERE usuario = ?", (usuario,)).fetchone()
-            if fila and fila["activo"] and check_password_hash(fila["clave_hash"], clave):
+            if fila and fila["activo"] and _clave_correcta(fila, clave):
                 with _candado:
                     _fallidos().pop(llave, None)
                 _entrar(fila)
                 return redirect(_siguiente_seguro(siguiente))
             _anotar_fallido(llave)
-            flash("Usuario o contraseña incorrectos.", "error")
+            flash("Usuario o contraseña incorrectos. Fijate que no esté activada la tecla de mayúsculas y que "
+                  "estés en el programa correcto: el de la PC y el de internet tienen cada uno sus propios usuarios.",
+                  "error")
         return render_template("ingresar.html", usuario=usuario, siguiente=siguiente), 401
     return render_template("ingresar.html", usuario="", siguiente=siguiente)
 

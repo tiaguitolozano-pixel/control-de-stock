@@ -6,6 +6,7 @@ El servidor pone el https y la dirección. Variables que usa:
                        (en Railway alcanza con agregar un "Volume": se usa solo)
   STOCK_ADMIN_USUARIO  usuario del primer administrador (solo se usa si todavía no hay usuarios)
   STOCK_ADMIN_CLAVE    su contraseña
+  STOCK_ADMIN_FORZAR   con 1, vuelve a ponerle esa contraseña aunque el usuario ya exista (sacarla después)
 """
 import os
 import sys
