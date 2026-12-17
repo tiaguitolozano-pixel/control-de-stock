@@ -206,33 +206,104 @@ ENCABEZADOS_PLANTILLA = ["Empresa", "Código", "Descripción", "Envase", "Por pa
                          "Vencimiento", "Cantidad"]
 
 
+COLUMNAS_ENVASES = {
+    "empresa": COLUMNAS["empresa"],
+    "envase": ["envase", "tipo de envase", "tipo", "envases"],
+    "vacios": ["vacios", "vacias", "vacio", "envases vacios", "cantidad vacios"],
+    "sucios": ["sucios", "sucias", "sucio", "envases sucios", "cantidad sucios"],
+}
+ENCABEZADOS_ENVASES = ["Empresa", "Tipo de envase", "Vacíos", "Sucios"]
+HOJA_ENVASES = "Envases vacíos"
+
+
+def _es_hoja_envases(ws):
+    nombre = _normalizar(ws.title)
+    return "vacio" in nombre or "envase" in nombre
+
+
 def leer_planilla(archivo):
-    """Lee la planilla de conteo. Devuelve (filas, errores).
+    """Lee la planilla de conteo. Devuelve (filas, envases, errores).
 
     Cada fila es un dict con: fila (n° de renglón en Excel), empresa, codigo, descripcion,
     unidad, lote, vencimiento ('AAAA-MM-DD' o ''), cantidad (float).
+    envases: los renglones de la hoja "Envases vacíos" (opcional), con fila, empresa, envase, vacios, sucios
+    (None si la celda está vacía).
     """
     try:
         wb = load_workbook(archivo, data_only=True, read_only=True)
     except Exception:  # archivo dañado o que no es Excel
-        return [], ["No se pudo abrir el archivo. Tiene que ser una planilla de Excel (.xlsx)."]
-    ws = wb.worksheets[0]
-    renglones = ws.iter_rows(values_only=True)
+        return [], [], ["No se pudo abrir el archivo. Tiene que ser una planilla de Excel (.xlsx)."]
+    hojas_envases = [ws for ws in wb.worksheets if _es_hoja_envases(ws)]
+    hojas_productos = [ws for ws in wb.worksheets if not _es_hoja_envases(ws)]
+    envases, errores = _leer_hoja_envases(hojas_envases[0]) if hojas_envases else ([], [])
+    filas = []
+    if hojas_productos:
+        ws = hojas_productos[0]
+        vacia = not any(v not in (None, "") for fila in ws.iter_rows(values_only=True) for v in (fila or ()))
+        if not (vacia and hojas_envases):
+            filas, errores_productos = _leer_hoja_productos(ws)
+            errores = errores_productos + errores
+    elif not hojas_envases:
+        errores.append("La planilla no tiene datos debajo de los encabezados.")
+    return filas, envases, errores
 
-    # Buscar la fila de encabezados entre las primeras 10.
-    mapa, nro_encabezado = None, 0
+
+def _buscar_encabezados(renglones, columnas, obligatorias):
     for nro, valores in enumerate(renglones, start=1):
         posibles = {}
         for idx, valor in enumerate(valores or ()):
             nombre = _normalizar(valor)
-            for clave, alias in COLUMNAS.items():
+            for clave, alias in columnas.items():
                 if nombre in alias and clave not in posibles:
                     posibles[clave] = idx
-        if all(c in posibles for c in OBLIGATORIAS):
-            mapa, nro_encabezado = posibles, nro
-            break
+        if all(c in posibles for c in obligatorias):
+            return posibles, nro
         if nro >= 10:
             break
+    return None, 0
+
+
+def _leer_hoja_envases(ws):
+    """La hoja de envases vacíos y sucios: Empresa, Tipo de envase, Vacíos, Sucios. Devuelve (filas, errores)."""
+    renglones = ws.iter_rows(values_only=True)
+    mapa, nro_encabezado = _buscar_encabezados(renglones, COLUMNAS_ENVASES, ("empresa", "envase"))
+    if mapa is None or not ({"vacios", "sucios"} & set(mapa)):
+        return [], [f"Hoja '{ws.title}': no encontré los encabezados. Tiene que tener las columnas Empresa, "
+                    "Tipo de envase, Vacíos y Sucios (podés bajar la plantilla de ejemplo)."]
+    filas, errores = [], []
+    for nro, valores in enumerate(renglones, start=nro_encabezado + 1):
+        valores = list(valores or ())
+        if not any(v not in (None, "") for v in valores):
+            continue
+
+        def celda(clave):
+            idx = mapa.get(clave)
+            return valores[idx] if idx is not None and idx < len(valores) else None
+
+        fila = {"fila": nro, "empresa": str(celda("empresa") or "").strip(),
+                "envase": str(celda("envase") or "").strip()}
+        problemas = []
+        if not fila["empresa"]:
+            problemas.append("falta la empresa")
+        if not fila["envase"]:
+            problemas.append("falta el tipo de envase")
+        for clave, texto in (("vacios", "vacíos"), ("sucios", "sucios")):
+            valor = celda(clave)
+            fila[clave] = None if valor in (None, "") else parse_numero(valor)
+            if valor not in (None, "") and (fila[clave] is None or fila[clave] < 0):
+                problemas.append(f"la cantidad de {texto} '{valor}' no es un número válido")
+        if problemas:
+            errores.append(f"Hoja '{ws.title}', fila {nro}: " + ", ".join(problemas) + ".")
+        elif fila["vacios"] is not None or fila["sucios"] is not None:
+            filas.append(fila)
+    return filas, errores
+
+
+def _leer_hoja_productos(ws):
+    renglones = ws.iter_rows(values_only=True)
+
+    # Buscar la fila de encabezados entre las primeras 10.
+    mapa, nro_encabezado = _buscar_encabezados(renglones, COLUMNAS, OBLIGATORIAS)
     if mapa is None:
         return [], [
             "No encontré los encabezados. La planilla tiene que tener al menos las columnas "

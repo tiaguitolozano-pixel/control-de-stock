@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block titulo %}Stock inicial de envases{% endblock %}
+{% block contenido %}
+<h1>Stock inicial de envases vacíos y sucios</h1>
+<p class="ayuda">Para cargar los envases que cada cliente ya tenía en el depósito antes de empezar a usar el programa, sin hacer un ingreso.
+  Escribí cuántos hay hoy de cada tipo; el programa deja ese número y desde ahí los usan los trasvasos y los egresos.
+  Si después lo volvés a cargar, se corrige al número nuevo.</p>
+
+<form class="tarjeta filtros" method="get">
+  <div class="campo"><label for="empresa_id">Empresa</label>
+    <select name="empresa_id" id="empresa_id" onchange="this.form.submit()"><option value="">Elegí…</option>
+      {% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if e.id == empresa_id }}>{{ e.nombre }}</option>{% endfor %}
+    </select></div>
+  <noscript><button class="boton">Ver</button></noscript>
+</form>
+
+{% if empresa %}
+  {% if not tipos %}
+    <p class="vacio">Ningún tipo de envase lleva la cuenta de vacíos y sucios. Marcalos en
+      <a href="{{ url_for('stock.envases_lista') }}">Tipos de envase</a>.</p>
+  {% else %}
+  <form method="post" class="tarjeta">
+    <input type="hidden" name="empresa_id" value="{{ empresa.id }}">
+    <div class="grilla2">
+      <div class="campo"><label for="fecha">Fecha</label><input type="date" name="fecha" id="fecha" value="{{ fecha }}"></div>
+      <div class="campo"><label for="observaciones">Observación</label><input name="observaciones" id="observaciones" value="{{ observaciones or '' }}" placeholder="Opcional: de dónde sale el conteo"></div>
+    </div>
+    <div class="tabla">
+    <table>
+      <thead><tr><th>Tipo de envase</th><th class="num">Vacíos hoy</th><th class="num">Sucios hoy</th></tr></thead>
+      <tbody>
+      {% for e in tipos %}
+        <tr><td>{{ e.nombre }}</td>
+        {% for estado in ['VACIO', 'SUCIO'] %}
+          {% set hay = saldos.get(e.id, {}).get(estado, 0) %}
+          <td class="num"><input class="chico-num" name="{{ campo(e.id, estado) }}" inputmode="decimal" autocomplete="off"
+               value="{{ textos.get(campo(e.id, estado), '') }}" placeholder="{{ hay|num }}"
+               aria-label="{{ e.nombre }} {{ palabras(e.nombre, estado)[1] }}">
+            <div class="chico">figuran {{ hay|num }}</div></td>
+        {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="ayuda">Lo que dejes en blanco no cambia.</p>
+    <button class="boton">Guardar el stock inicial de {{ empresa.nombre }}</button>
+  </form>
+  {% endif %}
+{% endif %}
+<p style="margin-top:16px"><a href="{{ url_for('trasvasos.envases_vacios', empresa_id=empresa_id) }}">← Volver a envases vacíos y sucios</a></p>
+{% endblock %}

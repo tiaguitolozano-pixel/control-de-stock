@@ -218,6 +218,7 @@ def _leer_trasvaso(t=None):
         "transporte": normalizar_transporte({c: _texto(c) for c in CAMPOS_TRANSPORTE}),
         "destino": rm.leer_renglones(request.form),
         "sale": rm.leer_renglones(request.form, "o_") if origen == "DEPOSITO" else [],
+        "vacios_iniciales": {}, "vacios_faltan": {},
     }
     d["insumos"], errores_insumos, d["textos_insumos"] = ins.leer_formulario(request.form)
     d["envases"], errores_envases, d["textos_envases"] = vacios.leer_formulario(request.form, "TRASVASO")
@@ -246,12 +247,12 @@ def _leer_trasvaso(t=None):
     if not errores:
         excluir = [egreso["id"]] if egreso else []
         errores += _con_prefijo("Origen", rm.chequear_stock(d["items_salen"], productos, d["fecha"], excluir))
-        if t:
-            errores += vacios.problemas_al_cambiar(empresa_id, "TRASVASO", d["envases"], trasvaso_id=t["id"])
-            if ingreso:
-                errores += ins.problemas_al_cambiar(empresa_id, "INGRESO", d["insumos"], ingreso["id"])
-        else:
-            errores += vacios.chequear(empresa_id, "TRASVASO", d["envases"])
+        errores_envases, d["vacios_iniciales"], d["vacios_faltan"] = vacios.revisar(
+            empresa_id, "TRASVASO", d["envases"], request.form.get("ya_estaban") == "1",
+            trasvaso_id=t["id"] if t else None, corrigiendo=bool(t))
+        errores += errores_envases
+        if t and ingreso:
+            errores += ins.problemas_al_cambiar(empresa_id, "INGRESO", d["insumos"], ingreso["id"])
 
     mostrar_repetido = False
     cambia_orden = not t or d["orden"].lower() != t["orden"].lower()
@@ -274,7 +275,9 @@ def _mostrar_de_nuevo(d, errores, mostrar_repetido, t=None):
         flash("Las fotos no se guardaron: volvé a elegirlas antes de guardar.", "aviso")
     form = {"empresa_id": d["empresa_id"], "fecha": d["fecha"], "orden": d["orden"], "remito": d["remito"],
             "observaciones": d["observaciones"], "origen": d["origen"], "kilos_origen": _texto("kilos_origen"),
-            "crear_pallets": request.form.get("crear_pallets", ""), **d["transporte"]}
+            "crear_pallets": request.form.get("crear_pallets", ""), **d["transporte"],
+            "ya_estaban": request.form.get("ya_estaban", ""),
+            "texto_faltan": vacios.texto_cantidades(d["vacios_faltan"])}
     return _form(form, d["destino"], rm.leer_renglones(request.form, "o_"), mostrar_repetido,
                  d["textos_insumos"], d["textos_envases"], editando=t)
 
@@ -311,6 +314,7 @@ def trasvaso_nuevo():
     remitos.append(ingreso_id)
     db.execute(f"UPDATE movimientos SET trasvaso_id = ? WHERE id IN ({','.join('?' * len(remitos))})",
                [trasvaso_id, *remitos])
+    vacios.registrar_iniciales(empresa_id, fecha, d["vacios_iniciales"], f"Cargado con el trasvaso orden {orden}")
     vacios.registrar(empresa_id, fecha, "TRASVASO", d["envases"], trasvaso_id=trasvaso_id)
     creados, avisos = [], []
     if request.form.get("crear_pallets") == "1":
@@ -573,6 +577,8 @@ def trasvaso_editar(trasvaso_id):
             db.execute(f"DELETE FROM envase_movs WHERE trasvaso_id = ? AND envase_id IN ({','.join('?' * len(tipos_envase))})",
                        [trasvaso_id, *tipos_envase])
         db.execute("UPDATE envase_movs SET fecha = ? WHERE trasvaso_id = ?", (fecha, trasvaso_id))
+        vacios.registrar_iniciales(empresa_id, fecha, d["vacios_iniciales"],
+                                   f"Cargado al corregir el trasvaso orden {d['orden']}")
         vacios.registrar(empresa_id, fecha, "TRASVASO", d["envases"], trasvaso_id=trasvaso_id)
         if not errores:
             errores = estado.problemas({lid for _, lid, _ in lineas_entran}, fecha=fecha)
@@ -680,6 +686,49 @@ def envases_vacios():
         empresas_activas=_empresas(solo_activas=True), resumen=vacios.resumen(empresa_id),
         tipos=vacios.tipos_para_anotar(), lleva_alguno=bool(vacios.tipos_para_cargar()),
         historial=vacios.historial(empresa_id), acciones=vacios.ACCIONES, motivos=vacios.MOTIVOS,
+    )
+
+
+@bp.route("/trasvasos/envases/inicial", methods=["GET", "POST"])
+def envases_inicial():
+    """Stock inicial de envases vacíos y sucios de una empresa: los que ya estaban en el depósito."""
+    db = get_db()
+    empresa_id = _int_o_none(request.values.get("empresa_id"))
+    empresa = db.execute("SELECT * FROM empresas WHERE id = ?", (empresa_id,)).fetchone() if empresa_id else None
+    tipos = vacios.tipos_para_anotar()
+    textos, errores = {}, []
+    fecha = _texto("fecha") or date.today().isoformat()
+    if request.method == "POST" and empresa:
+        cantidades = {}
+        for e in tipos:
+            for estado in vacios.ESTADOS:
+                nombre = vacios.campo(e["id"], estado)
+                texto = (request.form.get(nombre) or "").strip()
+                if not texto:
+                    continue
+                textos[nombre] = texto
+                cantidad = parse_numero(texto)
+                if cantidad is None or cantidad < 0:
+                    errores.append(f"{e['nombre']} {vacios.palabras(e['nombre'], estado)[1]}: "
+                                   "la cantidad no es un número válido.")
+                else:
+                    cantidades[(e["id"], estado)] = cantidad
+        if not _fecha_valida(fecha):
+            errores.append("La fecha no es válida.")
+        if not cantidades and not errores:
+            errores.append("Escribí al menos una cantidad.")
+        if not errores:
+            cambiados = vacios.cargar_stock_inicial(empresa_id, fecha, cantidades, _texto("observaciones"))
+            db.commit()
+            flash(f"Listo: se cargó el stock inicial de envases de {empresa['nombre']}." if cambiados
+                  else "Esas cantidades ya eran las que figuraban: no hubo que cambiar nada.", "ok")
+            return redirect(url_for("trasvasos.envases_vacios", empresa_id=empresa_id))
+        for e in errores:
+            flash(e, "error")
+    return render_template(
+        "envases_inicial.html", empresa=empresa, empresa_id=empresa_id, empresas=_empresas(solo_activas=True),
+        tipos=tipos, saldos=vacios.saldos_de(empresa_id) if empresa else {}, textos=textos, fecha=fecha,
+        campo=vacios.campo, palabras=vacios.palabras, observaciones=_texto("observaciones"),
     )
 
 
