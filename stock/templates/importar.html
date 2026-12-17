@@ -8,7 +8,9 @@
     <ul>
       <li>Empresas nuevas creadas: <strong>{{ resumen.empresas_nuevas }}</strong></li>
       <li>Productos nuevos creados: <strong>{{ resumen.productos_nuevos }}</strong></li>
-      <li>Renglones de stock cargados: <strong>{{ resumen.renglones }}</strong>, en {{ resumen.movimientos|length }} ingreso(s) con remito "{{ form.remito }}".</li>
+      {% if resumen.renglones or not resumen.envases %}<li>Renglones de stock cargados: <strong>{{ resumen.renglones }}</strong>, en {{ resumen.movimientos|length }} ingreso(s) con remito "{{ form.remito }}".</li>{% endif %}
+      {% if resumen.envases %}<li>Stock inicial de envases vacíos y sucios: <strong>{{ resumen.envases }}</strong> número(s) cargados
+        (<a href="{{ url_for('trasvasos.envases_vacios') }}">ver los envases de cada empresa</a>).</li>{% endif %}
       {% if resumen.pallets is defined %}<li>Pallets armados con su etiqueta: <strong>{{ resumen.pallets|length }}</strong></li>{% endif %}
     </ul>
     {% if resumen.avisos %}<ul class="mensajes">{% for a in resumen.avisos[:30] %}<li class="aviso">{{ a }}</li>{% endfor %}
@@ -28,6 +30,9 @@
       <li><strong>Envase</strong> (bolsas, tambores de chapa…), <strong>Por pallet</strong> (unidades que entran en un pallet), <strong>Lote</strong> y <strong>Vencimiento</strong> (opcionales)</li>
     </ul>
     <p>Si el mismo producto tiene varios lotes, va una fila por lote.</p>
+    <p><strong>Envases vacíos y sucios de los clientes</strong> (opcional): en otra hoja del mismo archivo, llamada <strong>Envases vacíos</strong>,
+       con las columnas <strong>Empresa</strong>, <strong>Tipo de envase</strong>, <strong>Vacíos</strong> y <strong>Sucios</strong>.
+       Se cargan como stock inicial de cada empresa (los usan los trasvasos sin hacer un ingreso). Si el archivo trae solo esa hoja, se cargan solo los envases.</p>
     <a class="boton secundario" href="{{ url_for('stock.importar_plantilla') }}">⬇ Bajar planilla de ejemplo</a>
   </div>
 

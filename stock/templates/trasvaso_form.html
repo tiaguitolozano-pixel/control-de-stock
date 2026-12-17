@@ -32,6 +32,11 @@
     {% if mostrar_repetido %}
       <label class="check"><input type="checkbox" name="confirmar_repetido" value="1"> Cargar igual (la orden repetida es correcta)</label>
     {% endif %}
+    {% if form.texto_faltan %}
+      <label class="check aviso-caja"><input type="checkbox" name="ya_estaban" value="1" {{ 'checked' if form.ya_estaban == '1' }}>
+        <span><strong>Ya estaban en el depósito</strong> (stock inicial): faltan {{ form.texto_faltan }}. Marcalo si esos envases ya estaban
+        antes de empezar a usar el programa; al guardar se cargan como stock inicial de la empresa y se usan acá.</span></label>
+    {% endif %}
 
     {{ campos.transporte(form, previos, 'Si el producto llega en un isotanque, anotá acá su número.') }}
 

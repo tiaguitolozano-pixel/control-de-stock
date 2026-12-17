@@ -219,3 +219,7 @@ header nav a { padding: 14px 6px; font-size: 14px; }
 header .quien { order: 2; }
 header .barra > nav { order: 3; flex-basis: 100%; }
 header .marca { padding: 10px 0 2px; }
+.check.aviso-caja { align-items: flex-start; background: var(--amarillo-claro); border: 1px solid #e2c45a; border-radius: 8px;
+  padding: 10px 12px; margin: 8px 0; color: #4d3800; }
+.check.aviso-caja input { margin-top: 3px; }
+table input.chico-num { width: 110px; text-align: right; }

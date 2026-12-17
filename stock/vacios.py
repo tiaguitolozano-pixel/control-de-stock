@@ -11,7 +11,8 @@ from collections import defaultdict
 
 from .db import get_db
 from .formato import formato_numero
-from .servicios import parse_numero
+from .db import asegurar_envase
+from .servicios import _normalizar, parse_numero
 
 ESTADOS = {"VACIO": "vacíos", "SUCIO": "sucios"}
 EPS = 1e-6
@@ -34,6 +35,7 @@ ACCIONES = {
     "CONTEO_SUCIOS": ("Conteo: hay esta cantidad de sucios", [("SUCIO", 0)]),
 }
 MOTIVOS = {"TRASVASO": "Trasvaso", "CONTEO": "Conteo", "INGRESO": "Ingreso", "EGRESO": "Egreso",
+           "STOCK_INICIAL": "Stock inicial (ya estaban en el depósito)",
            **{k: v[0].split(" (")[0] for k, v in ACCIONES.items() if not k.startswith("CONTEO")}}
 
 
@@ -162,22 +164,98 @@ def _con_signo(modo, renglones):
     return [(eid, estado, signos[estado] * cantidad) for eid, estado, cantidad in renglones]
 
 
-def chequear(empresa_id, modo, renglones):
+def faltantes(empresa_id, modo, renglones, movimiento_id=None, trasvaso_id=None):
+    """{(envase_id, estado): cantidad}: lo que le falta a la empresa para poder usar o sacar estos envases.
+
+    Al corregir un remito o un trasvaso, lo que ya tenía guardado no cuenta (movimiento_id / trasvaso_id).
+    """
+    hay = saldos(empresa_id, excluir_movimiento=movimiento_id, excluir_trasvaso=trasvaso_id)
+    queda = defaultdict(float)
+    for eid, estado, cantidad in _con_signo(modo, renglones):
+        queda[(eid, estado)] += cantidad
+    res = {}
+    for (eid, estado), cambio in queda.items():
+        resultado = round(hay.get((empresa_id, eid, estado), 0) + cambio, 6)
+        if cambio < 0 and resultado < -EPS:
+            res[(eid, estado)] = -resultado
+    return res
+
+
+def texto_cantidades(cantidades):
+    """'20 cisternas vacías y 11 tambores de chapa vacíos' (cantidades = {(envase_id, estado): cantidad})."""
+    nombres = _nombres()
+    partes = [f"{_n(c)} {nombres[eid].lower()} {palabras(nombres[eid], estado)[1]}"
+              for (eid, estado), c in sorted(cantidades.items(), key=lambda x: (nombres[x[0][0]].lower(), x[0][1]))]
+    if len(partes) <= 1:
+        return "".join(partes)
+    return ", ".join(partes[:-1]) + " y " + partes[-1]
+
+
+AYUDA_YA_ESTABAN = ("Si ya estaban en el depósito desde antes (stock inicial), marcá la casilla «Ya estaban en el "
+                    "depósito» que aparece arriba y guardá de nuevo.")
+
+
+def revisar(empresa_id, modo, renglones, ya_estaban=False, movimiento_id=None, trasvaso_id=None, corrigiendo=False):
+    """Revisa los envases de un formulario. Devuelve (errores, iniciales, faltan).
+
+    faltan: lo que la empresa no tiene para usar o sacar. Si el usuario marcó "ya estaban" (ya_estaban), eso
+    mismo se carga como stock inicial de la empresa (iniciales) al guardar, y deja de ser un error.
+    """
+    faltan = faltantes(empresa_id, modo, renglones, movimiento_id, trasvaso_id) if empresa_id else {}
+    iniciales = faltan if ya_estaban else {}
+    if corrigiendo:
+        errores = problemas_al_cambiar(empresa_id, modo, renglones, movimiento_id, trasvaso_id, extra=iniciales)
+    else:
+        errores = chequear(empresa_id, modo, renglones, extra=iniciales)
+    return errores, iniciales, faltan
+
+
+def registrar_iniciales(empresa_id, fecha, cantidades, observaciones=None):
+    """Anota como stock inicial de la empresa los envases que ya estaban en el depósito. No hace commit."""
+    grupos, db = {}, get_db()  # un renglón del historial por tipo de envase (vacíos y sucios juntos)
+    for (eid, estado), cantidad in sorted(cantidades.items()):
+        if abs(cantidad) <= EPS:
+            continue
+        cur = db.execute(
+            """INSERT INTO envase_movs (empresa_id, envase_id, estado, cantidad, motivo, fecha, grupo, observaciones)
+               VALUES (?,?,?,?,'STOCK_INICIAL',?,?,?)""",
+            (empresa_id, eid, estado, cantidad, fecha, grupos.get(eid), observaciones or None),
+        )
+        if eid not in grupos:
+            grupos[eid] = cur.lastrowid
+            db.execute("UPDATE envase_movs SET grupo = ? WHERE id = ?", (cur.lastrowid, cur.lastrowid))
+
+
+def cargar_stock_inicial(empresa_id, fecha, cantidades, observaciones=None):
+    """Deja el saldo de cada envase de la empresa en la cantidad escrita ({(envase_id, estado): cantidad}):
+    anota la diferencia con lo que figura como stock inicial. Devuelve cuántos números cambiaron. No hace commit."""
+    s = saldos(empresa_id)
+    diferencias = {}
+    for (eid, estado), cantidad in cantidades.items():
+        diferencia = round(cantidad - s.get((empresa_id, eid, estado), 0), 6)
+        if abs(diferencia) > EPS:
+            diferencias[(eid, estado)] = diferencia
+    registrar_iniciales(empresa_id, fecha, diferencias, observaciones)
+    return len(diferencias)
+
+
+def chequear(empresa_id, modo, renglones, extra=None):
     """Lo que sale (los vacíos de un trasvaso, los vacíos y sucios de un egreso) no puede ser más de lo que
-    la empresa tiene en el depósito."""
+    la empresa tiene en el depósito (más extra: lo que se carga como stock inicial al guardar)."""
     s, nombres, errores = saldos(empresa_id), _nombres(), []
+    extra = extra or {}
     salen = defaultdict(float)
     for eid, estado, cantidad in _con_signo(modo, renglones):
         if cantidad < 0:
             salen[(eid, estado)] -= cantidad
     for (eid, estado), cantidad in salen.items():
-        hay = s.get((empresa_id, eid, estado), 0)
+        hay = s.get((empresa_id, eid, estado), 0) + extra.get((eid, estado), 0)
         if cantidad > hay + EPS:
             nombre = nombres[eid]
-            conteo = "con un conteo en Trasvasos → Envases vacíos y sucios"
-            ayuda = (f"Si el cliente mandó vacíos que no están cargados, cargalos primero con un ingreso "
-                     f"(en + Ingreso, apartado Envases vacíos del cliente), o corregí el número {conteo}."
-                     if estado == "VACIO" else f"Si el número no está al día, corregilo {conteo}.")
+            ayuda = AYUDA_YA_ESTABAN
+            if estado == "VACIO":
+                ayuda += (" Si el cliente los mandó ahora, cargalos primero con un ingreso (en + Ingreso, apartado "
+                          "Envases vacíos del cliente).")
             errores.append(
                 f"{nombre} {palabras(nombre, estado)[1]}: esta empresa tiene {_n(hay)} en el depósito y querés "
                 f"{'usar' if modo == 'TRASVASO' else 'sacar'} {_n(cantidad)}. {ayuda}"
@@ -185,11 +263,13 @@ def chequear(empresa_id, modo, renglones):
     return errores
 
 
-def problemas_al_cambiar(empresa_id, modo, renglones, movimiento_id=None, trasvaso_id=None):
+def problemas_al_cambiar(empresa_id, modo, renglones, movimiento_id=None, trasvaso_id=None, extra=None):
     """Al corregir un remito o un trasvaso: con los envases nuevos, ningún saldo de la empresa puede quedar
-    negativo (o más negativo de lo que ya estaba)."""
+    negativo (o más negativo de lo que ya estaba). extra: lo que se carga como stock inicial al guardar."""
     actuales = saldos(empresa_id)
     sin_este = saldos(empresa_id, excluir_movimiento=movimiento_id, excluir_trasvaso=trasvaso_id)
+    for (eid, estado), cantidad in (extra or {}).items():
+        sin_este[(empresa_id, eid, estado)] = sin_este.get((empresa_id, eid, estado), 0) + cantidad
     nuevos = defaultdict(float)
     for eid, estado, cantidad in _con_signo(modo, renglones):
         nuevos[(eid, estado)] += cantidad
@@ -204,7 +284,8 @@ def problemas_al_cambiar(empresa_id, modo, renglones, movimiento_id=None, trasva
             if nuevos.get((eid, estado), 0) < 0:
                 errores.append(f"{nombre} {adjetivo}: sin contar este {'trasvaso' if trasvaso_id else 'remito'}, "
                                f"esta empresa tiene {_n(hay)} en el depósito y querés "
-                               f"{'usar' if modo == 'TRASVASO' else 'sacar'} {_n(-nuevos[(eid, estado)])}.")
+                               f"{'usar' if modo == 'TRASVASO' else 'sacar'} {_n(-nuevos[(eid, estado)])}. "
+                               + AYUDA_YA_ESTABAN)
             else:
                 errores.append(f"{nombre} {adjetivo}: con este cambio quedarían {_n(queda)} en el depósito, porque "
                                "ya se usaron o salieron.")
@@ -369,3 +450,32 @@ def historial(empresa_id=None, limite=300):
             ORDER BY MAX(m.id) DESC LIMIT ?""",
         (*params, limite),
     ).fetchall()
+
+
+def importar(filas, fecha):
+    """Carga el stock inicial de envases de la hoja "Envases vacíos" del Excel: deja cada número como está en la
+    planilla. Crea las empresas y los tipos de envase que falten (y les marca que llevan la cuenta).
+
+    Devuelve cuántos números se cargaron. No hace commit.
+    """
+    db = get_db()
+    empresas = {_normalizar(r["nombre"]): r["id"] for r in db.execute("SELECT id, nombre FROM empresas")}
+    por_empresa = defaultdict(lambda: defaultdict(float))
+    for f in filas:
+        clave = _normalizar(f["empresa"])
+        if clave not in empresas:
+            empresas[clave] = db.execute("INSERT INTO empresas (nombre) VALUES (?)", (f["empresa"],)).lastrowid
+        envases = {_normalizar(r["nombre"]): r["id"] for r in db.execute("SELECT id, nombre FROM envases")}
+        if _normalizar(f["envase"]) not in envases:
+            asegurar_envase(f["envase"])
+            envases = {_normalizar(r["nombre"]): r["id"] for r in db.execute("SELECT id, nombre FROM envases")}
+        eid = envases[_normalizar(f["envase"])]
+        db.execute("UPDATE envases SET lleva_vacios = 1, activo = 1 WHERE id = ?", (eid,))
+        for estado, columna in (("VACIO", "vacios"), ("SUCIO", "sucios")):
+            if f[columna] is not None:
+                por_empresa[empresas[clave]][(eid, estado)] += f[columna]
+    cargados = 0
+    for empresa_id, cantidades in por_empresa.items():
+        cargar_stock_inicial(empresa_id, fecha, cantidades, "Importado desde Excel")
+        cargados += len(cantidades)
+    return cargados

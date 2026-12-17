@@ -38,7 +38,9 @@ from .formato import cantidad_pallets, formato_fecha, formato_numero, singular
 from .historial import libro_por_lote, lotes_con_saldo_negativo
 from .servicios import (
     CAMPOS_TRANSPORTE,
+    ENCABEZADOS_ENVASES,
     ENCABEZADOS_PLANTILLA,
+    HOJA_ENVASES,
     buscar_lote,
     importar_conteo,
     leer_planilla,
@@ -998,6 +1000,7 @@ def _leer_remito(tipo, m=None):
         "observaciones": _texto("observaciones"),
         "transporte": normalizar_transporte({c: _texto(c) for c in CAMPOS_TRANSPORTE}),
         "renglones": rm.leer_renglones(request.form),
+        "vacios_iniciales": {}, "vacios_faltan": {},
     }
     d["insumos"], errores_insumos, d["textos_insumos"] = ins.leer_formulario(request.form)
     d["envases"], errores_envases, d["textos_envases"] = vacios.leer_formulario(request.form, tipo)
@@ -1017,13 +1020,17 @@ def _leer_remito(tipo, m=None):
     if m:
         # Al corregir, lo que tenía el mismo remito no cuenta: se revisa cómo quedaría con lo nuevo.
         errores += ins.problemas_al_cambiar(empresa_id, tipo, d["insumos"] + _insumos_que_quedan(m), m["id"])
-        errores += vacios.problemas_al_cambiar(empresa_id, tipo, d["envases"] + _envases_que_quedan(m),
-                                               movimiento_id=m["id"])
+        errores_vacios, d["vacios_iniciales"], d["vacios_faltan"] = vacios.revisar(
+            empresa_id, tipo, d["envases"] + _envases_que_quedan(m), request.form.get("ya_estaban") == "1",
+            movimiento_id=m["id"], corrigiendo=True)
+        errores += errores_vacios
     else:
         if tipo == "EGRESO" and empresa_id and d["insumos"]:
             errores += ins.chequear_egreso(empresa_id, d["insumos"])
         if tipo == "EGRESO" and empresa_id and d["envases"]:
-            errores += vacios.chequear(empresa_id, tipo, d["envases"])
+            errores_vacios, d["vacios_iniciales"], d["vacios_faltan"] = vacios.revisar(
+                empresa_id, tipo, d["envases"], request.form.get("ya_estaban") == "1")
+            errores += errores_vacios
 
     d["productos"] = productos = rm.productos_de_empresa(empresa_id)
     d["items"], d["vencimientos"], errores_renglones = rm.revisar_renglones(
@@ -1055,7 +1062,8 @@ def _mostrar_de_nuevo(tipo, d, errores, mostrar_repetido, m=None):
         flash("Las fotos no se guardaron: volvé a elegirlas antes de guardar.", "aviso")
     form = {"empresa_id": d["empresa_id"], "fecha": d["fecha"], "remito": d["remito"],
             "observaciones": d["observaciones"], "crear_pallets": request.form.get("crear_pallets", ""),
-            **d["transporte"]}
+            **d["transporte"], "ya_estaban": request.form.get("ya_estaban", ""),
+            "texto_faltan": vacios.texto_cantidades(d["vacios_faltan"])}
     return _form_movimiento(tipo, form, d["renglones"], mostrar_repetido, d["textos_insumos"], d["textos_envases"],
                             editando=m)
 
@@ -1086,6 +1094,7 @@ def movimiento_nuevo(tipo):
         lineas, plan_pallets = rm.lineas_de_egreso(d["items"], d["productos"])
     mid = registrar_movimiento(tipo, empresa_id, d["fecha"], remito, d["observaciones"], lineas, d["transporte"],
                                d["insumos"])
+    vacios.registrar_iniciales(empresa_id, d["fecha"], d["vacios_iniciales"], f"Cargado con el remito {remito}")
     vacios.registrar(empresa_id, d["fecha"], tipo, d["envases"], movimiento_id=mid)
     avisos, creados = [], []
     if tipo == "INGRESO" and request.form.get("crear_pallets") == "1":
@@ -1303,6 +1312,8 @@ def movimiento_editar(movimiento_id):
             db.execute(f"DELETE FROM envase_movs WHERE movimiento_id = ? AND envase_id IN ({','.join('?' * len(tipos_envase))})",
                        [movimiento_id, *tipos_envase])
         db.execute("UPDATE envase_movs SET fecha = ? WHERE movimiento_id = ?", (d["fecha"], movimiento_id))
+        vacios.registrar_iniciales(m["empresa_id"], d["fecha"], d["vacios_iniciales"],
+                                   f"Cargado al corregir el remito {d['remito']}")
         vacios.registrar(m["empresa_id"], d["fecha"], tipo, d["envases"], movimiento_id=movimiento_id)
         if not errores:
             errores = estado.problemas({lid for _, lid, _ in lineas}, fecha=d["fecha"] if tipo == "INGRESO" else None)
@@ -1487,11 +1498,18 @@ def importar():
         errores.append("Elegí el archivo de Excel.")
     if errores:
         return render_template("importar.html", form=form, errores=errores)
-    filas, errores = leer_planilla(archivo.stream)
-    if not errores:
+    filas, filas_envases, errores = leer_planilla(archivo.stream)
+    if not filas and not filas_envases and not errores:
+        errores = ["La planilla no tiene datos debajo de los encabezados."]
+    resumen = {"empresas_nuevas": 0, "productos_nuevos": 0, "renglones": 0, "movimientos": []}
+    if not errores and filas:
         resumen, errores = importar_conteo(filas, fecha, remito)
     if errores:
         return render_template("importar.html", form=form, errores=errores)
+    resumen["envases"] = 0
+    if filas_envases:
+        resumen["envases"] = vacios.importar(filas_envases, fecha)
+        get_db().commit()
     if form["crear_pallets"] == "1":
         resumen["pallets"], resumen["avisos"] = [], []
         for mid in resumen["movimientos"]:
@@ -1511,7 +1529,10 @@ def importar_plantilla():
          40),
         ("Otra Empresa SRL", "XY-10", "Solvente x 200 L", "Tambores de chapa", 4, 180, "", "", 15),
     ]
-    archivo = armar_excel("Conteo", ENCABEZADOS_PLANTILLA, ejemplo)
+    envases = [("Empresa Ejemplo SA", "Tambores de chapa", 30, 5), ("Empresa Ejemplo SA", "Cisternas", 12, 0),
+               ("Otra Empresa SRL", "Tambores de chapa", 8, "")]
+    archivo = armar_excel("Conteo", ENCABEZADOS_PLANTILLA, ejemplo,
+                          hojas_extra=[(HOJA_ENVASES, ENCABEZADOS_ENVASES, envases)])
     return send_file(
         archivo, as_attachment=True, download_name="plantilla_conteo_stock.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

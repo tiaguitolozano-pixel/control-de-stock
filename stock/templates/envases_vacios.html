@@ -15,6 +15,9 @@
   {% if empresa_id %}<a href="{{ url_for('trasvasos.envases_vacios') }}">Ver todas</a>{% endif %}
 </form>
 
+<p><a class="boton" href="{{ url_for('trasvasos.envases_inicial', empresa_id=empresa_id) }}">📦 Cargar el stock inicial de envases de una empresa</a>
+  <span class="ayuda">los vacíos y sucios que ya estaban en el depósito antes de usar el programa (también se pueden subir por Excel en Importar Excel)</span></p>
+
 <div class="tabla">
 <table>
   <thead><tr>{% if not empresa_id %}<th>Empresa</th>{% endif %}<th>Tipo de envase</th><th class="num">Vacíos</th><th class="num">Sucios</th></tr></thead>
@@ -28,7 +31,8 @@
     <tr><td colspan="{{ 3 if empresa_id else 4 }}" class="vacio">
       {% if not lleva_alguno %}Ningún tipo de envase lleva la cuenta de vacíos y sucios. Marcalos en
         <a href="{{ url_for('stock.envases_lista') }}">Tipos de envase</a>.
-      {% else %}Todavía no hay envases de clientes en el depósito. Los vacíos que manda un cliente se cargan con un
+      {% else %}Todavía no hay envases de clientes en el depósito. Los que ya estaban se cargan en
+        <a href="{{ url_for('trasvasos.envases_inicial', empresa_id=empresa_id) }}">Stock inicial de envases</a>; los vacíos que manda un cliente, con un
         <a href="{{ url_for('stock.movimiento_nuevo', tipo='ingreso', empresa_id=empresa_id) }}">ingreso</a>.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
@@ -59,7 +63,8 @@
 <p class="ayuda">Lo que llega o sale con remito conviene cargarlo en <a href="{{ url_for('stock.movimiento_nuevo', tipo='ingreso', empresa_id=empresa_id) }}">+ Ingreso</a>
   o <a href="{{ url_for('stock.movimiento_nuevo', tipo='egreso', empresa_id=empresa_id) }}">− Egreso</a>, en su apartado de envases: así queda con el remito.
   Si al contar hay otra cantidad, elegí "Conteo" y escribí cuántos hay de verdad: el programa anota la diferencia.
-  Así también se carga lo que un cliente ya tenía en el depósito antes de empezar a usar el programa.</p>
+  Lo que un cliente ya tenía en el depósito antes de empezar a usar el programa se carga en
+  <a href="{{ url_for('trasvasos.envases_inicial', empresa_id=empresa_id) }}">Stock inicial de envases</a>.</p>
 {% endif %}
 
 <h2>Últimos movimientos</h2>
